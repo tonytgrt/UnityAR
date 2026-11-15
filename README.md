@@ -137,6 +137,8 @@ Hold your hand in view of the glasses and touch your thumb and index fingertips 
 - **Pinch on or next to a cube** (within 3 cm of its surface): picks the cube up. It follows your fingers until you open them.
 - **Pinch anywhere else:** places a new 5 cm orange cube centered on the pinch, already picked up. Let go right away to leave it there, or keep pinching to carry it into place.
 
+- **Pinch a cube with both hands** (pinch it with one hand, then with the other while still holding it): scales it. Move your hands apart to make it bigger and together to make it smaller; it scales around the point between your hands, from 1 cm to 1 m. When one hand lets go, the other keeps moving it.
+
 Open your fingers fully before the next pinch. Either hand works, and each hand can hold its own cube.
 
 Pinches are detected from the distance between the thumb and index fingertips. XREAL also recognizes hand gestures (open hand, grab, pinch, point, victory, call, system and thumbs up), but they were too unreliable to use on the S22:
@@ -187,7 +189,7 @@ Rooms saved before cubes existed still load, with no cubes. Files named after an
 | `Assets/Scripts/RoomMesh/` | `ImageTargetController` (saving to and loading from scan images), `ScanFrame` (the frame shown while waiting for an image), `PhoneControllerButtons` (the buttons on the phone's controller screen), `RoomMeshStore` (saving and restoring the mesh and cubes), `RoomMeshFile` (the save format), `StatusToast` |
 | `Assets/ScanTargets/` | The scan image `ScanA.jpg` and its reference image library, `ScanTargets.asset` (Scan A, 0.20 × 0.15 m) |
 | `Assets/Scripts/Interaction/` | `HandPinch` (pinches from XR Hands joint poses, and the pinch cursor), `HandJoints` (joint positions in world space) |
-| `Assets/Scripts/Cubes/CubePlacer.cs` | Places a cube at a pinch in empty space, moves cubes that are pinched, and keeps track of the cubes. They use `Assets/Materials/Cube.mat` |
+| `Assets/Scripts/Cubes/CubePlacer.cs` | Places a cube at a pinch in empty space, moves cubes that are pinched, scales cubes pinched with both hands, and keeps track of the cubes. They use `Assets/Materials/Cube.mat` |
 | `Assets/Scripts/App/AppRestart.cs`, `Assets/Plugins/Android/AppRestart.androidlib/` | **Clear everything**. XREAL can't reset tracking or clear its room mesh while running, so the app quits the way XREAL's home menu quits it, and `RestartActivity`, running in its own `:restart` process, opens it again once the old process has ended |
 | `Assets/Shaders/OverlayUnlit.shader` | Unlit, vertex-colored lines drawn on top of everything, used by `Assets/Materials/OverlayLine.mat` for the scan frame, image outlines and pinch ring. The status text uses TextMesh Pro's overlay shader through `Assets/Materials/StatusText Overlay.mat` |
 | `Assets/XREAL/XREALVirtualController Variant.prefab` | XREAL's phone controller with its UI camera set to **Target Eye: None**. The stock prefab sizes that camera to the glasses, so the controller is drawn shrunk and off-screen on the phone |
@@ -225,6 +227,6 @@ Rooms saved before cubes existed still load, with no cubes. Files named after an
 - Verified on the S22 (2026-11-06): placing cubes, and saving and loading them with Scan A.
 - Verified on the S22 (2026-11-06): XREAL's gesture IDs match the NRSDK ones (open hand 0, grab 1, pinch 2, point 3, victory 4).
 - Verified on the S22 (2026-11-06): moving cubes by pinching.
-- Not yet verified on a device: placing cubes by pinching in empty space, the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
+- Not yet verified on a device: placing cubes by pinching in empty space, scaling cubes with both hands, the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
 - Removed: tagging arbitrary items with persistent XREAL anchors. Scan A is now the only way to save and load. The anchor code is in the git history (`f4dcba5` and earlier) if it's needed again.
 - The package ID is still the Unity template's `com.unity.template.ar_mobile`. Changing it moves the app's data folder, so do it before saving rooms you want to keep.

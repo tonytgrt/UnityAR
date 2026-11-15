@@ -726,6 +726,8 @@ MonoBehaviour:
   m_CubeMaterial: {fileID: 2100000, guid: 974af85871aef4004941e5146ff75df5, type: 2}
   m_CubeSize: 0.05
   m_GrabMargin: 0.03
+  m_MinCubeSize: 0.01
+  m_MaxCubeSize: 1
 --- !u!4 &388382241
 Transform:
   m_ObjectHideFlags: 0
