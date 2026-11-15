@@ -702,7 +702,7 @@ GameObject:
   - component: {fileID: 388382241}
   - component: {fileID: 388382240}
   m_Layer: 0
-  m_Name: Cubes
+  m_Name: Shapes
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -724,10 +724,12 @@ MonoBehaviour:
   m_HandPinch: {fileID: 1875112788}
   m_Status: {fileID: 359046050}
   m_CubeMaterial: {fileID: 2100000, guid: 974af85871aef4004941e5146ff75df5, type: 2}
+  m_RectangleMaterial: {fileID: 2100000, guid: 2944801986888425294a4a7b97c6f4be, type: 2}
   m_CubeSize: 0.05
+  m_RectangleSize: {x: 0.32, y: 0.18}
   m_GrabMargin: 0.03
-  m_MinCubeSize: 0.01
-  m_MaxCubeSize: 1
+  m_MinSize: 0.01
+  m_MaxSize: 3
 --- !u!4 &388382241
 Transform:
   m_ObjectHideFlags: 0
@@ -777,7 +779,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UnityAR.RoomMeshStore
   m_MeshManager: {fileID: 250438013}
   m_Classification: {fileID: 250438012}
-  m_Cubes: {fileID: 388382240}
+  m_Shapes: {fileID: 388382240}
   m_LabelMaterials:
   - label: 0
     material: {fileID: 2100000, guid: 148da88dbc2a3504b8807d84202f8a59, type: 2}
@@ -829,7 +831,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::UnityAR.PhoneControllerButtons
   m_ImageTargets: {fileID: 920319688}
   m_Store: {fileID: 920319682}
-  m_Cubes: {fileID: 388382240}
+  m_Shapes: {fileID: 388382240}
   m_Status: {fileID: 359046050}
 --- !u!114 &920319688
 MonoBehaviour:

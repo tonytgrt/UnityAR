@@ -9,7 +9,7 @@ using UnityEngine.XR.ARSubsystems;
 namespace UnityAR
 {
     /// <summary>
-    /// Saves and restores the room (its mesh and the placed cubes) and the world origin using pre-registered images
+    /// Saves and restores the room (its mesh and the placed shapes) and the world origin using pre-registered images
     /// (scan targets).
     /// </summary>
     /// <remarks>
@@ -18,8 +18,8 @@ namespace UnityAR
     /// action is armed, a scan frame is shown in the center of view, and the action runs on the first image the user
     /// looks at through it.</para>
     /// <para>Saving makes the image's center and heading the world origin, then saves the current room mesh, the
-    /// placed cubes and the origin relative to the image. Loading shows the room mesh saved to the image in place of
-    /// live scanning, replaces the placed cubes with the saved ones and puts the world origin back where it was
+    /// placed shapes and the origin relative to the image. Loading shows the room mesh saved to the image in place of
+    /// live scanning, replaces the placed shapes with the saved ones and puts the world origin back where it was
     /// saved. Either way the image must stay in the same place in the room between sessions.</para>
     /// </remarks>
     public class ImageTargetController : MonoBehaviour
@@ -114,7 +114,7 @@ namespace UnityAR
 
         void Start()
         {
-            m_Status.Show("Pinch to place a cube, and pinch a cube to move it. To save the room and cubes, press Save to image and look at Scan A. In a later session, press Load from image and look at it again.");
+            m_Status.Show("Pinch to place a shape; the phone's Shape button switches between cube and rectangle. Pinch a shape to move it, or with both hands to scale it. To save the room and shapes, press Save to image and look at Scan A. In a later session, press Load from image and look at it again.");
         }
 
         void Update()
@@ -196,14 +196,14 @@ namespace UnityAR
                 m_WorldOrigin.SetOrigin(GetWorldPose(target));
                 if (!m_Store.hasContent)
                 {
-                    m_Status.Show($"Origin set to '{targetName}'. Scan the room or place cubes first, then save to the image again.");
+                    m_Status.Show($"Origin set to '{targetName}'. Scan the room or place shapes first, then save to the image again.");
                     return;
                 }
 
                 var data = m_Store.Save(GetKey(target), GetWorldPose(target));
                 Highlight(target);
-                Debug.Log($"[ImageTarget] Saved '{targetName}' with {data.triangleCount} triangles and {data.cubes.Count} cubes");
-                m_Status.Show($"Origin set to '{targetName}' and the room saved to it ({data.triangleCount:N0} triangles, {CountCubes(data)}).");
+                Debug.Log($"[ImageTarget] Saved '{targetName}' with {data.triangleCount} triangles and {data.shapes.Count} shapes");
+                m_Status.Show($"Origin set to '{targetName}' and the room saved to it ({data.triangleCount:N0} triangles, {CountShapes(data)}).");
             }
             catch (Exception exception)
             {
@@ -231,8 +231,8 @@ namespace UnityAR
                     anchor.position + anchor.rotation * data.originPose.position,
                     anchor.rotation * data.originPose.rotation));
                 Highlight(target);
-                Debug.Log($"[ImageTarget] Loaded '{targetName}': {data.triangleCount} triangles, {data.cubes.Count} cubes");
-                m_Status.Show($"Loaded the room ({CountCubes(data)}) and origin saved to '{targetName}' on {data.savedAtUtc.ToLocalTime():g}.");
+                Debug.Log($"[ImageTarget] Loaded '{targetName}': {data.triangleCount} triangles, {data.shapes.Count} shapes");
+                m_Status.Show($"Loaded the room ({CountShapes(data)}) and origin saved to '{targetName}' on {data.savedAtUtc.ToLocalTime():g}.");
             }
             catch (Exception exception)
             {
@@ -282,7 +282,7 @@ namespace UnityAR
             return new Pose(trackables.TransformPoint(pose.position), trackables.rotation * pose.rotation);
         }
 
-        static string CountCubes(RoomMeshData data) => data.cubes.Count == 1 ? "1 cube" : $"{data.cubes.Count} cubes";
+        static string CountShapes(RoomMeshData data) => data.shapes.Count == 1 ? "1 shape" : $"{data.shapes.Count} shapes";
 
         static string GetName(Target target) => target.image.referenceImage.name;
 

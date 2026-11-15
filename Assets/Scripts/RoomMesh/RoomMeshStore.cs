@@ -10,7 +10,7 @@ using UnityEngine.XR.ARFoundation;
 namespace UnityAR
 {
     /// <summary>
-    /// Saves the room, meaning the environment mesh and the cubes placed in it, to one file per scan image, and
+    /// Saves the room, meaning the environment mesh and the shapes placed in it, to one file per scan image, and
     /// puts saved rooms back.
     /// </summary>
     /// <remarks>
@@ -37,7 +37,7 @@ namespace UnityAR
         MeshClassificationFracking m_Classification;
 
         [SerializeField]
-        CubePlacer m_Cubes;
+        ShapePlacer m_Shapes;
 
         [SerializeField]
         [Tooltip("Material for each classification label of a loaded mesh. Match the live classified mesh prefabs.")]
@@ -81,9 +81,9 @@ namespace UnityAR
         }
 
         /// <summary>
-        /// Whether there is anything to save: a mesh or placed cubes.
+        /// Whether there is anything to save: a mesh or placed shapes.
         /// </summary>
-        public bool hasContent => currentTriangleCount > 0 || m_Cubes.cubes.Count > 0;
+        public bool hasContent => currentTriangleCount > 0 || m_Shapes.shapes.Count > 0;
 
         /// <summary>
         /// Whether a room has been saved under the key.
@@ -91,7 +91,7 @@ namespace UnityAR
         public bool HasSavedMesh(string key) => File.Exists(GetPath(key));
 
         /// <summary>
-        /// Saves the current mesh, the placed cubes and the world origin relative to a scan image, replacing
+        /// Saves the current mesh, the placed shapes and the world origin relative to a scan image, replacing
         /// anything saved under the key before.
         /// </summary>
         /// <remarks>
@@ -123,12 +123,17 @@ namespace UnityAR
                 data.pieces.Add(piece);
             }
 
-            foreach (var cube in m_Cubes.cubes)
+            foreach (var placed in m_Shapes.shapes)
             {
-                data.cubes.Add(new SavedCube
+                var shape = placed.transform;
+                if (shape == null)
+                    continue;
+                data.shapes.Add(new SavedShape
                 {
-                    pose = new Pose(worldToImage.MultiplyPoint3x4(cube.position), imageRotation * cube.rotation),
-                    size = cube.localScale.x,
+                    type = placed.type,
+                    pose = new Pose(worldToImage.MultiplyPoint3x4(shape.position), imageRotation * shape.rotation),
+                    scale = shape.localScale,
+                    media = placed.media,
                 });
             }
 
@@ -138,7 +143,7 @@ namespace UnityAR
 
         /// <summary>
         /// Loads the room saved under the key. Its mesh is shown in place of the live mesh, which stops scanning,
-        /// and its cubes replace the placed cubes.
+        /// and its shapes replace the placed shapes.
         /// </summary>
         /// <param name="key">The key the room was saved under.</param>
         /// <param name="parent">The transform the loaded mesh is attached to.</param>
@@ -152,10 +157,10 @@ namespace UnityAR
             m_LoadedMeshes.Add(root.gameObject);
             SetLiveScanning(false);
 
-            // The mesh root sits at the scan image, so it converts the cubes' saved poses to world space.
-            m_Cubes.Clear();
-            foreach (var cube in data.cubes)
-                m_Cubes.Place(new Pose(root.TransformPoint(cube.pose.position), root.rotation * cube.pose.rotation), cube.size);
+            // The mesh root sits at the scan image, so it converts the shapes' saved poses to world space.
+            m_Shapes.Clear();
+            foreach (var shape in data.shapes)
+                m_Shapes.Place(shape.type, new Pose(root.TransformPoint(shape.pose.position), root.rotation * shape.pose.rotation), shape.scale, shape.media);
             return data;
         }
 

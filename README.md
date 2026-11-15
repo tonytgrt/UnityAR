@@ -6,8 +6,8 @@ What the app does:
 
 - **6DoF tracking** from the glasses' own cameras.
 - **Room meshing**: XREAL builds a mesh of the room as you look around, colored by surface type (floor, wall, table, and so on).
-- **Hand tracking**: pinch in empty space to place a small cube, and pinch a cube to pick it up and move it.
-- **Scan images**: look at a pre-registered image (**Scan A**) to make it Unity's world origin `(0, 0, 0)` and save the room to it: the room mesh, the cubes and the origin. In a later session, look at the image again to get all of them back without rescanning.
+- **Hand tracking**: pinch in empty space to place a shape (a cube, or a flat rectangle that can show a picture or play a video), pinch a shape to move it, and pinch it with both hands to scale it.
+- **Scan images**: look at a pre-registered image (**Scan A**) to make it Unity's world origin `(0, 0, 0)` and save the room to it: the room mesh, the shapes and the origin. In a later session, look at the image again to get all of them back without rescanning.
 
 Buttons added to the phone's controller screen save and load the room.
 
@@ -121,7 +121,7 @@ It switches ADB to TCP mode and connects over IPv4 or IPv6, and works on IPv6-on
 To follow the app's log:
 
 ```sh
-$ADB logcat -s Unity XREAL | grep -E "\[(WorldOrigin|HandPinch|CubePlacer|ImageTarget|Status)\]|XREAL|Exception"
+$ADB logcat -s Unity XREAL | grep -E "\[(WorldOrigin|HandPinch|ShapePlacer|RectangleMedia|ImageTarget|Status)\]|XREAL|Exception"
 ```
 
 `[Status]` lines repeat the messages shown in the glasses.
@@ -130,33 +130,59 @@ $ADB logcat -s Unity XREAL | grep -E "\[(WorldOrigin|HandPinch|CubePlacer|ImageT
 
 Look around and the room mesh appears and grows.
 
-### Placing and moving cubes
+### Placing, moving and scaling shapes
 
 Hold your hand in view of the glasses and touch your thumb and index fingertips together. A ring between them shows where the pinch is; it closes in as your fingers close and turns green when the pinch registers.
 
-- **Pinch on or next to a cube** (within 3 cm of its surface): picks the cube up. It follows your fingers until you open them.
-- **Pinch anywhere else:** places a new 5 cm orange cube centered on the pinch, already picked up. Let go right away to leave it there, or keep pinching to carry it into place.
+- **Pinch on or next to a shape** (within 3 cm of its surface): picks the shape up. It follows your fingers until you open them.
+- **Pinch anywhere else:** places a new shape centered on the pinch, already picked up. Let go right away to leave it there, or keep pinching to carry it into place. The phone's **Shape** button chooses which shape:
+  - **Cube:** 5 cm, orange, lined up with the world axes.
+  - **Rectangle:** a flat panel 32 cm wide, standing upright and facing you when it's placed, and visible from both sides. It shows the media chosen with the phone's **Media** button (see below); with no media it's a light blue 32 × 18 cm panel.
+- **Pinch a shape with both hands** (pinch it with one hand, then with the other while still holding it): scales it. Move your hands apart to make it bigger and together to make it smaller; it scales around the point between your hands and keeps its proportions. Width and height stay between 1 cm and 3 m. When one hand lets go, the other keeps moving it.
 
-- **Pinch a cube with both hands** (pinch it with one hand, then with the other while still holding it): scales it. Move your hands apart to make it bigger and together to make it smaller; it scales around the point between your hands, from 1 cm to 1 m. When one hand lets go, the other keeps moving it.
-
-Open your fingers fully before the next pinch. Either hand works, and each hand can hold its own cube.
+Open your fingers fully before the next pinch. Either hand works, and each hand can hold its own shape.
 
 Pinches are detected from the distance between the thumb and index fingertips. XREAL also recognizes hand gestures (open hand, grab, pinch, point, victory, call, system and thumbs up), but they were too unreliable to use on the S22:
 - Point: most pinches were reported as pointing.
 - Open palm facing up: hands were tracked poorly with the palm turned up, and an open hand is reported whenever a hand is relaxed.
 - Fist: reported, but it flickered between gestures every 0.1 to 0.3 seconds and was never held long enough to tell it apart from a hand closing into a pinch.
 
-New cubes are lined up with the world axes, so after saving to Scan A they line up with the image. Cubes stay fixed in the room when the world origin moves.
+After saving to Scan A, the world axes line up with the image, so new cubes do too. Shapes keep their rotation when moved or scaled, and stay fixed in the room when the world origin moves.
+
+### Pictures and video on rectangles
+
+Rectangles show pictures and videos from the app's media folder on the phone:
+
+```
+Android/data/com.unity.template.ar_mobile/files/Media/
+```
+
+The app reads it without any permission. Copy files in with `adb push`, or with USB file transfer from a computer:
+
+```sh
+$ADB shell mkdir -p /sdcard/Android/data/com.unity.template.ar_mobile/files/Media
+$ADB push typhoon.mov /sdcard/Android/data/com.unity.template.ar_mobile/files/Media/
+```
+
+- **Choosing:** the phone's **Media** button steps through the files in the folder, then "none". New rectangles show the chosen file; it starts as the first file. The folder is read again on each press, so newly copied files show up without restarting.
+- **Videos** (`.mp4`, `.m4v`, `.mov`, `.3gp`, `.webm`, `.mkv`) loop, with their sound coming from the rectangle. They play with Unity's video player and the phone's hardware decoders, so H.264 and H.265 work.
+- **Pictures** (`.jpg`, `.jpeg`, `.png`) show as a still.
+- The rectangle keeps its width and takes the height that matches the media's proportions.
+- Rectangles save their media file name with the room, so loading from Scan A brings the media back, as long as the file is still in the folder.
+- Dark parts of a video or picture look see-through, since the glasses show black as transparent.
+
 
 ### Phone buttons
 
 | Button | What it does |
 | --- | --- |
-| **Save to image** | The next scan image you look at becomes the world origin, and the room mesh and cubes are saved to it |
-| **Load from image** | The next scan image you look at brings back the room mesh and cubes saved to it, and restores the origin |
-| **Rescan** | Removes a loaded room mesh and resumes live scanning. Cubes stay |
-| **Clear cubes** | Removes all cubes. Saved rooms keep their cubes until you save over them |
-| **Clear everything** | Restarts the app, which clears everything a fresh launch would: cubes, the loaded or live room mesh, the world origin and tracking. Saved rooms stay saved. Press it twice within 3 seconds; the first press only asks for confirmation |
+| **Save to image** | The next scan image you look at becomes the world origin, and the room mesh and shapes are saved to it |
+| **Load from image** | The next scan image you look at brings back the room mesh and shapes saved to it, and restores the origin |
+| **Rescan** | Removes a loaded room mesh and resumes live scanning. Shapes stay |
+| **Clear shapes** | Removes all shapes. Saved rooms keep their shapes until you save over them |
+| **Shape: Cube** / **Shape: Rectangle** | Switches which shape a pinch in empty space places. The label shows the current choice |
+| **Media: …** | Switches which picture or video new rectangles show: each file in the media folder in turn, then none |
+| **Clear everything** | Restarts the app, which clears everything a fresh launch would: shapes, the loaded or live room mesh, the world origin and tracking. Saved rooms stay saved. Press it twice within 3 seconds; the first press only asks for confirmation |
 
 **Save to image** and **Load from image** turn green while they wait for an image. Press one again to cancel.
 
@@ -167,10 +193,10 @@ While one of them is waiting, a scan frame (four corner brackets) is shown in th
 A scan image is a picture registered in the app at build time.
 
 1. Print `Assets/ScanTargets/ScanA.jpg` at **20 × 15 cm** and put it somewhere it can stay, flat on a desk or on a wall. XREAL works out the image's distance from its registered size, so a smaller or larger copy puts the origin, mesh and cubes in the wrong place. Showing the image on a screen at that exact size also works.
-2. Scan the room and place some cubes. Press **Save to image** and look at the image through the scan frame. Only an image inside the frame is used. A blue outline appears when it's recognized, and turns green when the save is done. The origin moves to the center of the image, facing along it.
-3. In a later session, press **Load from image** and look at the image through the frame. The saved room mesh replaces live scanning, the saved cubes replace any cubes you placed, and the origin comes back.
+2. Scan the room and place some shapes. Press **Save to image** and look at the image through the scan frame. Only an image inside the frame is used. A blue outline appears when it's recognized, and turns green when the save is done. The origin moves to the center of the image, facing along it.
+3. In a later session, press **Load from image** and look at the image through the frame. The saved room mesh replaces live scanning, the saved shapes replace any shapes you placed, and the origin comes back.
 
-If there's no room mesh and no cubes yet, **Save to image** only sets the origin. The image must stay in the same place between sessions, or everything loaded is moved by the same amount.
+If there's no room mesh and no shapes yet, **Save to image** only sets the origin. The image must stay in the same place between sessions, or everything loaded is moved by the same amount.
 
 **Adding images:** add them to the reference image library `Assets/ScanTargets/ScanTargets.asset`, with their physical size, and rebuild. XREAL doesn't support adding images at runtime.
 
@@ -178,18 +204,19 @@ If there's no room mesh and no cubes yet, **Save to image** only sets the origin
 
 Rooms are saved in the app's storage on the phone, in `Android/data/com.unity.template.ar_mobile/files/RoomMeshes/`, one file per scan image: `image-<image name>.roommesh`. Saving to an image replaces what was saved to it before. Uninstalling the app or changing its package ID deletes or orphans them.
 
-Rooms saved before cubes existed still load, with no cubes. Files named after anchor IDs, and XREAL's anchor maps in the `files/` folder, are left over from the removed tagged-item feature and aren't used.
+Rooms saved before shapes existed still load, with no shapes, and rooms saved when there were only cubes load their cubes. Files named after anchor IDs, and XREAL's anchor maps in the `files/` folder, are left over from the removed tagged-item feature and aren't used.
 
 ## Project layout
 
 | Path | What it is |
 | --- | --- |
-| `Assets/Scenes/Main.unity` | The app's scene: XREAL rig, AR session, meshing, image tracking, world origin, hand pinch and cubes |
+| `Assets/Scenes/Main.unity` | The app's scene: XREAL rig, AR session, meshing, image tracking, world origin, hand pinch and shapes |
 | `Assets/Scripts/WorldOrigin/` | `WorldOrigin` moves the XR rig so a chosen point is world `(0, 0, 0)`. `InfiniteAxes` draws the axes; its object is disabled in the scene |
 | `Assets/Scripts/RoomMesh/` | `ImageTargetController` (saving to and loading from scan images), `ScanFrame` (the frame shown while waiting for an image), `PhoneControllerButtons` (the buttons on the phone's controller screen), `RoomMeshStore` (saving and restoring the mesh and cubes), `RoomMeshFile` (the save format), `StatusToast` |
 | `Assets/ScanTargets/` | The scan image `ScanA.jpg` and its reference image library, `ScanTargets.asset` (Scan A, 0.20 × 0.15 m) |
 | `Assets/Scripts/Interaction/` | `HandPinch` (pinches from XR Hands joint poses, and the pinch cursor), `HandJoints` (joint positions in world space) |
-| `Assets/Scripts/Cubes/CubePlacer.cs` | Places a cube at a pinch in empty space, moves cubes that are pinched, scales cubes pinched with both hands, and keeps track of the cubes. They use `Assets/Materials/Cube.mat` |
+| `Assets/Scripts/Shapes/MediaLibrary.cs`, `RectangleMedia.cs` | The media folder, and showing a picture or looping a video on a rectangle |
+| `Assets/Scripts/Shapes/ShapePlacer.cs` | Places a shape at a pinch in empty space, moves shapes that are pinched, scales shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces) |
 | `Assets/Scripts/App/AppRestart.cs`, `Assets/Plugins/Android/AppRestart.androidlib/` | **Clear everything**. XREAL can't reset tracking or clear its room mesh while running, so the app quits the way XREAL's home menu quits it, and `RestartActivity`, running in its own `:restart` process, opens it again once the old process has ended |
 | `Assets/Shaders/OverlayUnlit.shader` | Unlit, vertex-colored lines drawn on top of everything, used by `Assets/Materials/OverlayLine.mat` for the scan frame, image outlines and pinch ring. The status text uses TextMesh Pro's overlay shader through `Assets/Materials/StatusText Overlay.mat` |
 | `Assets/XREAL/XREALVirtualController Variant.prefab` | XREAL's phone controller with its UI camera set to **Target Eye: None**. The stock prefab sizes that camera to the glasses, so the controller is drawn shrunk and off-screen on the phone |
@@ -211,10 +238,11 @@ Rooms saved before cubes existed still load, with no cubes. Files named after an
 | Build fails: "Namespace 'nrsdk.pack' is used in multiple modules" | `Assets/Plugins/Android/gradleTemplate.properties` is missing |
 | Build And Run ends with "No activity … MAIN … LAUNCHER" | Harmless; open the app on the phone |
 | No hand joints or pinch ring | Keep your hand in front of the glasses, within their view and arm's reach. The log should show `NRHandTracking START!` at launch; if not, check that **Input source** is **Hands** in Project Settings → XR Plug-in Management → XREAL |
-| Pinching doesn't place or move a cube | Each pinch is logged as `[HandPinch] … pinched at …`, and each new cube or pickup as `[CubePlacer] Placed cube …` or `[CubePlacer] … picked up …`. To move a cube, start the pinch on it or within 3 cm of it. Open your fingers fully before pinching again, and keep the hand in view for a moment first: a hand that comes into view already pinched is ignored. The thresholds are on the **Hands** object in `Main.unity` |
+| Pinching doesn't place or move a shape | Each pinch is logged as `[HandPinch] … pinched at …`, and each new shape or pickup as `[ShapePlacer] Placed …` or `[ShapePlacer] … picked up …`. To move a shape, start the pinch on it or within 3 cm of it. Open your fingers fully before pinching again, and keep the hand in view for a moment first: a hand that comes into view already pinched is ignored. The thresholds are on the **Hands** object in `Main.unity` |
 | Scan image never gets an outline | Look at it from about 0.5–1 m in good light, with the whole image in view. Glare on a glossy print or a screen can prevent recognition |
 | **Clear everything** closes the app but it doesn't come back | Open it from the launcher. The log shows `[AppRestart] Restarting`, then XREAL's `QuitApplication`; `RestartActivity` relaunches the app up to about 6 seconds later |
-| Mesh, cubes or origin loaded from a scan image are offset | The image was printed at the wrong size or moved since it was saved |
+| A rectangle stays light blue instead of showing media | Check the **Media** button isn't set to none. `[RectangleMedia] Playing …` or `Showing …` means it started; `Can't play …` gives the video player's error, usually a format the phone can't decode. A loaded rectangle whose file is gone from the media folder logs `… isn't in …` |
+| Mesh, shapes or origin loaded from a scan image are offset | The image was printed at the wrong size or moved since it was saved |
 | Phone keeps restarting to install updates | See [S22.md](S22.md) for how automatic updates were blocked |
 
 ## Status
@@ -226,7 +254,7 @@ Rooms saved before cubes existed still load, with no cubes. Files named after an
   - Hand tracking and pinching (2026-11-06). It replaced the phone controller's beam, whose direction drifted after some movement.
 - Verified on the S22 (2026-11-06): placing cubes, and saving and loading them with Scan A.
 - Verified on the S22 (2026-11-06): XREAL's gesture IDs match the NRSDK ones (open hand 0, grab 1, pinch 2, point 3, victory 4).
-- Verified on the S22 (2026-11-06): moving cubes by pinching.
-- Not yet verified on a device: placing cubes by pinching in empty space, scaling cubes with both hands, the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
+- Verified on the S22: moving cubes by pinching (2026-11-06), placing cubes by pinching in empty space and scaling them with both hands (2026-11-15).
+- Not yet verified on a device: rectangles, the **Shape** and **Media** buttons, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
 - Removed: tagging arbitrary items with persistent XREAL anchors. Scan A is now the only way to save and load. The anchor code is in the git history (`f4dcba5` and earlier) if it's needed again.
 - The package ID is still the Unity template's `com.unity.template.ar_mobile`. Changing it moves the app's data folder, so do it before saving rooms you want to keep.

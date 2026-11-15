@@ -24,19 +24,25 @@ namespace UnityAR
     }
 
     /// <summary>
-    /// A cube placed in the room.
+    /// A shape placed in the room.
     /// </summary>
-    public struct SavedCube
+    public struct SavedShape
     {
-        /// <summary>The cube's center and rotation, relative to the scan image the room was saved to.</summary>
+        /// <summary>The kind of shape.</summary>
+        public ShapeType type;
+
+        /// <summary>The shape's center and rotation, relative to the scan image the room was saved to.</summary>
         public Pose pose;
 
-        /// <summary>The length of the cube's edges, in meters.</summary>
-        public float size;
+        /// <summary>The shape's local scale.</summary>
+        public Vector3 scale;
+
+        /// <summary>The name of the media file a rectangle shows, in the media folder, or null.</summary>
+        public string media;
     }
 
     /// <summary>
-    /// A room mesh, the cubes placed in the room and the world origin, stored relative to a scan image so all of
+    /// A room mesh, the shapes placed in the room and the world origin, stored relative to a scan image so all of
     /// them can be placed again wherever that image is recognized in a later session.
     /// </summary>
     public class RoomMeshData
@@ -53,8 +59,8 @@ namespace UnityAR
         /// <summary>The mesh pieces.</summary>
         public readonly List<RoomMeshPiece> pieces = new List<RoomMeshPiece>();
 
-        /// <summary>The cubes placed in the room.</summary>
-        public readonly List<SavedCube> cubes = new List<SavedCube>();
+        /// <summary>The shapes placed in the room.</summary>
+        public readonly List<SavedShape> shapes = new List<SavedShape>();
 
         /// <summary>Total number of triangles in all pieces.</summary>
         public int triangleCount
@@ -75,9 +81,10 @@ namespace UnityAR
     public static class RoomMeshFile
     {
         const uint k_Magic = 0x4D52_4155; // "UARM"
-        const int k_Version = 3;
+        const int k_Version = 5;
 
-        // Version 2 files have no cubes.
+        // Version 2 files have no shapes, version 3 files have only cubes, each with a single size, and version 4
+        // files have no media.
         const int k_OldestReadableVersion = 2;
 
         /// <summary>
@@ -109,11 +116,13 @@ namespace UnityAR
                     foreach (var index in piece.triangles)
                         writer.Write(index);
                 }
-                writer.Write(data.cubes.Count);
-                foreach (var cube in data.cubes)
+                writer.Write(data.shapes.Count);
+                foreach (var shape in data.shapes)
                 {
-                    WritePose(writer, cube.pose);
-                    writer.Write(cube.size);
+                    writer.Write((byte)shape.type);
+                    WritePose(writer, shape.pose);
+                    WriteVector(writer, shape.scale);
+                    writer.Write(shape.media ?? string.Empty);
                 }
             }
 
@@ -153,11 +162,34 @@ namespace UnityAR
                 data.pieces.Add(piece);
             }
 
-            if (version >= 3)
+            if (version >= 4)
+            {
+                var shapeCount = reader.ReadInt32();
+                for (var i = 0; i < shapeCount; i++)
+                {
+                    var shape = new SavedShape
+                    {
+                        type = (ShapeType)reader.ReadByte(),
+                        pose = ReadPose(reader),
+                        scale = ReadVector(reader),
+                    };
+                    if (version >= 5)
+                    {
+                        var media = reader.ReadString();
+                        shape.media = media.Length > 0 ? media : null;
+                    }
+                    data.shapes.Add(shape);
+                }
+            }
+            else if (version == 3)
             {
                 var cubeCount = reader.ReadInt32();
                 for (var i = 0; i < cubeCount; i++)
-                    data.cubes.Add(new SavedCube { pose = ReadPose(reader), size = reader.ReadSingle() });
+                {
+                    var pose = ReadPose(reader);
+                    var size = reader.ReadSingle();
+                    data.shapes.Add(new SavedShape { type = ShapeType.Cube, pose = pose, scale = Vector3.one * size });
+                }
             }
             return data;
         }
