@@ -24,6 +24,7 @@ namespace UnityAR
             public bool pinching;
             public bool reported;
             public Vector3 point;
+            public Vector3 direction;
         }
 
         const int k_CursorPointCount = 24;
@@ -80,6 +81,16 @@ namespace UnityAR
             return state.reported;
         }
 
+        /// <summary>
+        /// Gets the direction a pinching hand points: from its wrist to its pinch point.
+        /// </summary>
+        public bool TryGetPinchDirection(Handedness handedness, out Vector3 direction)
+        {
+            var state = handedness == Handedness.Left ? m_LeftHand : m_RightHand;
+            direction = state.direction;
+            return state.reported && direction != Vector3.zero;
+        }
+
         void Awake()
         {
             m_LeftHand = CreateHandState(Handedness.Left);
@@ -116,6 +127,9 @@ namespace UnityAR
 
             var distance = Vector3.Distance(thumbTip, indexTip);
             state.point = (thumbTip + indexTip) * 0.5f;
+            state.direction = HandJoints.TryGetWorldPosition(m_XROrigin, hand, XRHandJointID.Wrist, out var wrist)
+                ? (state.point - wrist).normalized
+                : Vector3.zero;
             if (state.pinching)
             {
                 if (distance > m_ReleaseDistance)

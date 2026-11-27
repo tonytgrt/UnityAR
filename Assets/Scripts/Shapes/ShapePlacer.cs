@@ -50,9 +50,10 @@ namespace UnityAR
     /// type centered on the pinch and picks that up. A picked-up shape follows the pinch until the fingers open,
     /// keeping its rotation. New cubes are aligned with the world axes, and new rectangles stand upright facing the
     /// camera and show the selected media, if any.</para>
-    /// <para>Pinching a shape that the other hand is holding scales it: while both hands hold it, its size follows the
-    /// distance between the pinches, scaling around the point between them. When one hand lets go, the other keeps
-    /// moving it.</para>
+    /// <para>Pinching a shape that the other hand is holding scales and turns it. While both hands hold it, its size
+    /// follows the distance between the pinches, scaling around the point between them, and it turns with the line
+    /// between the pinches. Tilting both hands together turns it around that line. When one hand lets go, the other
+    /// keeps moving it.</para>
     /// <para>Shapes are placed under the XR Origin's trackables parent, like the room mesh, so they stay fixed in the
     /// room when the world origin moves.</para>
     /// </remarks>
@@ -64,17 +65,24 @@ namespace UnityAR
             public Vector3 offset;
         }
 
-        class TwoHandScale
+        class TwoHandHold
         {
             public Transform shape;
             public float startDistance;
             public Vector3 startScale;
             public Vector3 startOffset;
+            public Quaternion startRotation;
+            public Vector3 startAxis;
+            public Vector3 startTwistReference;
         }
 
-        // Pinches closer together than this when scaling starts are treated as this far apart, so a small change in
-        // distance doesn't make the shape jump in size.
-        const float k_MinScaleStartDistance = 0.05f;
+        // Pinches closer together than this when a two-hand hold starts are treated as this far apart, so a small
+        // change in distance doesn't make the shape jump in size.
+        const float k_MinHoldStartDistance = 0.05f;
+
+        // How far the hands' combined pointing direction has to be from the line between them, as a fraction, for it
+        // to show how the hands are tilted around that line.
+        const float k_MinTwistReferenceLength = 0.2f;
 
         [SerializeField]
         XROrigin m_XROrigin;
@@ -114,7 +122,7 @@ namespace UnityAR
 
         readonly List<PlacedShape> m_Shapes = new List<PlacedShape>();
         readonly Dictionary<Handedness, Grab> m_Grabs = new Dictionary<Handedness, Grab>();
-        TwoHandScale m_Scale;
+        TwoHandHold m_Hold;
 
         /// <summary>
         /// The placed shapes, oldest first.
@@ -177,43 +185,75 @@ namespace UnityAR
             m_HandPinch.pinchStarted -= OnPinchStarted;
             m_HandPinch.pinchEnded -= OnPinchEnded;
             m_Grabs.Clear();
-            m_Scale = null;
+            m_Hold = null;
         }
 
         void Update()
         {
-            UpdateScale();
+            UpdateTwoHandHold();
 
             foreach (var pair in m_Grabs)
             {
                 var grab = pair.Value;
-                if (grab.shape == null || (m_Scale != null && grab.shape == m_Scale.shape))
+                if (grab.shape == null || (m_Hold != null && grab.shape == m_Hold.shape))
                     continue;
                 if (m_HandPinch.TryGetPinchPoint(pair.Key, out var point))
                     grab.shape.position = point + grab.offset;
             }
         }
 
-        void UpdateScale()
+        void UpdateTwoHandHold()
         {
-            if (m_Scale == null || m_Scale.shape == null)
+            if (m_Hold == null || m_Hold.shape == null)
                 return;
             if (!m_HandPinch.TryGetPinchPoint(Handedness.Left, out var left) ||
                 !m_HandPinch.TryGetPinchPoint(Handedness.Right, out var right))
                 return;
 
             // Uniform, so rectangles keep their aspect ratio. Limited by the smaller and larger of width and height.
-            var startScale = m_Scale.startScale;
+            var startScale = m_Hold.startScale;
             var smallerEdge = Mathf.Min(startScale.x, startScale.y);
             var largerEdge = Mathf.Max(startScale.x, startScale.y);
             var factor = Mathf.Clamp(
-                Vector3.Distance(left, right) / m_Scale.startDistance,
+                Vector3.Distance(left, right) / m_Hold.startDistance,
                 m_MinSize / smallerEdge, m_MaxSize / largerEdge);
-            m_Scale.shape.localScale = startScale * factor;
+            var turn = GetTwoHandTurn(m_Hold, left, right);
 
-            // Scale around the point between the pinches, so the shape grows away from both hands evenly.
-            var midpoint = (left + right) * 0.5f;
-            m_Scale.shape.position = midpoint + m_Scale.startOffset * factor;
+            // Scale and turn around the point between the pinches, so the shape moves with both hands evenly.
+            var shape = m_Hold.shape;
+            shape.localScale = startScale * factor;
+            shape.rotation = turn * m_Hold.startRotation;
+            shape.position = (left + right) * 0.5f + turn * (m_Hold.startOffset * factor);
+        }
+
+        // How far the hands have turned since the two-hand hold started.
+        Quaternion GetTwoHandTurn(TwoHandHold hold, Vector3 left, Vector3 right)
+        {
+            // Swing: the line between the pinches, from where it started to where it is now.
+            var axis = (right - left).normalized;
+            var swing = Quaternion.FromToRotation(hold.startAxis, axis);
+
+            // Twist around that line, which the pinch points alone can't show: follow how the hands are tilted.
+            if (hold.startTwistReference == Vector3.zero || !TryGetTwistReference(axis, out var reference))
+                return swing;
+            var swungReference = Vector3.ProjectOnPlane(swing * hold.startTwistReference, axis);
+            var twistAngle = Vector3.SignedAngle(swungReference, reference, axis);
+            return Quaternion.AngleAxis(twistAngle, axis) * swing;
+        }
+
+        // The direction both hands point, across the line between them, which turns as the hands tilt around it.
+        bool TryGetTwistReference(Vector3 axis, out Vector3 reference)
+        {
+            reference = Vector3.zero;
+            if (!m_HandPinch.TryGetPinchDirection(Handedness.Left, out var leftDirection) ||
+                !m_HandPinch.TryGetPinchDirection(Handedness.Right, out var rightDirection))
+                return false;
+
+            var across = Vector3.ProjectOnPlane((leftDirection + rightDirection) * 0.5f, axis);
+            if (across.magnitude < k_MinTwistReferenceLength)
+                return false;
+            reference = across.normalized;
+            return true;
         }
 
         void OnPinchStarted(Handedness hand, Vector3 point)
@@ -223,7 +263,7 @@ namespace UnityAR
             {
                 shape = PlaceNew(selectedType, point);
                 Debug.Log($"[ShapePlacer] Placed {shape.name} at {point:F3}");
-                m_Status.Show($"{shape.name} placed. Pinch a shape to move it, or with both hands to scale it. Press Save to image to save the shapes with the room.");
+                m_Status.Show($"{shape.name} placed. Pinch a shape to move it, or with both hands to scale and turn it. Press Save to image to save the shapes with the room.");
             }
             else
             {
@@ -236,15 +276,21 @@ namespace UnityAR
             if (m_Grabs.TryGetValue(otherHand, out var otherGrab) && otherGrab.shape == shape &&
                 m_HandPinch.TryGetPinchPoint(otherHand, out var otherPoint))
             {
-                m_Scale = new TwoHandScale
+                var left = hand == Handedness.Left ? point : otherPoint;
+                var right = hand == Handedness.Left ? otherPoint : point;
+                var axis = (right - left).normalized;
+                m_Hold = new TwoHandHold
                 {
                     shape = shape,
-                    startDistance = Mathf.Max(Vector3.Distance(point, otherPoint), k_MinScaleStartDistance),
+                    startDistance = Mathf.Max(Vector3.Distance(left, right), k_MinHoldStartDistance),
                     startScale = shape.localScale,
-                    startOffset = shape.position - (point + otherPoint) * 0.5f,
+                    startOffset = shape.position - (left + right) * 0.5f,
+                    startRotation = shape.rotation,
+                    startAxis = axis,
+                    startTwistReference = TryGetTwistReference(axis, out var reference) ? reference : Vector3.zero,
                 };
-                Debug.Log($"[ShapePlacer] Scaling {shape.name} with both hands");
-                m_Status.Show("Scaling. Move your hands apart or together, then let go.");
+                Debug.Log($"[ShapePlacer] Holding {shape.name} with both hands; twist {(m_Hold.startTwistReference != Vector3.zero ? "on" : "off")}");
+                m_Status.Show("Move your hands apart or together to scale, or turn them to rotate, then let go.");
             }
         }
 
@@ -253,12 +299,13 @@ namespace UnityAR
             if (!m_Grabs.Remove(hand, out var grab) || grab.shape == null)
                 return;
 
-            if (m_Scale != null && m_Scale.shape == grab.shape)
+            if (m_Hold != null && m_Hold.shape == grab.shape)
             {
-                m_Scale = null;
-                Debug.Log($"[ShapePlacer] Scaled {grab.shape.name} to {grab.shape.localScale.x:F3} x {grab.shape.localScale.y:F3} m");
+                m_Hold = null;
+                Debug.Log($"[ShapePlacer] Released {grab.shape.name} from both hands: {grab.shape.localScale.x:F3} x {grab.shape.localScale.y:F3} m, rotation {grab.shape.rotation.eulerAngles:F0}");
 
-                // The other hand keeps holding the shape; measure its offset again, since the shape has changed size.
+                // The other hand keeps holding the shape; measure its offset again, since the shape has changed size
+                // and turned.
                 var otherHand = hand == Handedness.Left ? Handedness.Right : Handedness.Left;
                 if (m_Grabs.TryGetValue(otherHand, out var otherGrab) && m_HandPinch.TryGetPinchPoint(otherHand, out var otherPoint))
                     otherGrab.offset = otherGrab.shape.position - otherPoint;
@@ -359,7 +406,7 @@ namespace UnityAR
             }
             m_Shapes.Clear();
             m_Grabs.Clear();
-            m_Scale = null;
+            m_Hold = null;
         }
     }
 }

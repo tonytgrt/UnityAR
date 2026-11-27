@@ -138,7 +138,11 @@ Hold your hand in view of the glasses and touch your thumb and index fingertips 
 - **Pinch anywhere else:** places a new shape centered on the pinch, already picked up. Let go right away to leave it there, or keep pinching to carry it into place. The phone's **Shape** button chooses which shape:
   - **Cube:** 5 cm, orange, lined up with the world axes.
   - **Rectangle:** a flat panel 32 cm wide, standing upright and facing you when it's placed, and visible from both sides. It shows the media chosen with the phone's **Media** button (see below); with no media it's a light blue 32 × 18 cm panel.
-- **Pinch a shape with both hands** (pinch it with one hand, then with the other while still holding it): scales it. Move your hands apart to make it bigger and together to make it smaller; it scales around the point between your hands and keeps its proportions. Width and height stay between 1 cm and 3 m. When one hand lets go, the other keeps moving it.
+- **Pinch a shape with both hands** (pinch it with one hand, then with the other while still holding it): scales and turns it, as if holding it by two corners.
+  - **Scale:** move your hands apart to make it bigger and together to make it smaller. It keeps its proportions, and width and height stay between 1 cm and 3 m.
+  - **Turn:** the shape turns with the line between your hands. Raise one hand to tilt it sideways, or move one hand forward to turn it left or right.
+  - **Tilt around that line:** tip both hands forward or back together, like tilting a tray. This follows the direction your hands point, from wrist to pinch, so it's less steady than the other two; it's skipped when your hands point along the line between them.
+  - Everything happens around the point between your hands. When one hand lets go, the other keeps moving the shape.
 
 Open your fingers fully before the next pinch. Either hand works, and each hand can hold its own shape.
 
@@ -147,7 +151,7 @@ Pinches are detected from the distance between the thumb and index fingertips. X
 - Open palm facing up: hands were tracked poorly with the palm turned up, and an open hand is reported whenever a hand is relaxed.
 - Fist: reported, but it flickered between gestures every 0.1 to 0.3 seconds and was never held long enough to tell it apart from a hand closing into a pinch.
 
-After saving to Scan A, the world axes line up with the image, so new cubes do too. Shapes keep their rotation when moved or scaled, and stay fixed in the room when the world origin moves.
+After saving to Scan A, the world axes line up with the image, so new cubes do too. Shapes keep their rotation when moved with one hand, and stay fixed in the room when the world origin moves.
 
 ### Pictures and video on rectangles
 
@@ -216,7 +220,7 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 | `Assets/ScanTargets/` | The scan image `ScanA.jpg` and its reference image library, `ScanTargets.asset` (Scan A, 0.20 × 0.15 m) |
 | `Assets/Scripts/Interaction/` | `HandPinch` (pinches from XR Hands joint poses, and the pinch cursor), `HandJoints` (joint positions in world space) |
 | `Assets/Scripts/Shapes/MediaLibrary.cs`, `RectangleMedia.cs` | The media folder, and showing a picture or looping a video on a rectangle |
-| `Assets/Scripts/Shapes/ShapePlacer.cs` | Places a shape at a pinch in empty space, moves shapes that are pinched, scales shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces) |
+| `Assets/Scripts/Shapes/ShapePlacer.cs` | Places a shape at a pinch in empty space, moves shapes that are pinched, scales and turns shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces) |
 | `Assets/Scripts/App/AppRestart.cs`, `Assets/Plugins/Android/AppRestart.androidlib/` | **Clear everything**. XREAL can't reset tracking or clear its room mesh while running, so the app quits the way XREAL's home menu quits it, and `RestartActivity`, running in its own `:restart` process, opens it again once the old process has ended |
 | `Assets/Shaders/OverlayUnlit.shader` | Unlit, vertex-colored lines drawn on top of everything, used by `Assets/Materials/OverlayLine.mat` for the scan frame, image outlines and pinch ring. The status text uses TextMesh Pro's overlay shader through `Assets/Materials/StatusText Overlay.mat` |
 | `Assets/XREAL/XREALVirtualController Variant.prefab` | XREAL's phone controller with its UI camera set to **Target Eye: None**. The stock prefab sizes that camera to the glasses, so the controller is drawn shrunk and off-screen on the phone |
@@ -255,6 +259,6 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 - Verified on the S22 (2026-11-06): placing cubes, and saving and loading them with Scan A.
 - Verified on the S22 (2026-11-06): XREAL's gesture IDs match the NRSDK ones (open hand 0, grab 1, pinch 2, point 3, victory 4).
 - Verified on the S22: moving cubes by pinching (2026-11-06), placing cubes by pinching in empty space and scaling them with both hands (2026-11-15).
-- Not yet verified on a device: rectangles, the **Shape** and **Media** buttons, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
+- Not yet verified on a device: turning shapes with both hands, rectangles, the **Shape** and **Media** buttons, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
 - Removed: tagging arbitrary items with persistent XREAL anchors. Scan A is now the only way to save and load. The anchor code is in the git history (`f4dcba5` and earlier) if it's needed again.
 - The package ID is still the Unity template's `com.unity.template.ar_mobile`. Changing it moves the app's data folder, so do it before saving rooms you want to keep.
