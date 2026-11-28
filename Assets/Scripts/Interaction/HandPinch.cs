@@ -82,6 +82,16 @@ namespace UnityAR
         }
 
         /// <summary>
+        /// Gets the point between a tracked hand's thumb and index fingertips, whether or not it is pinching.
+        /// </summary>
+        public bool TryGetHandPoint(Handedness handedness, out Vector3 point)
+        {
+            var state = handedness == Handedness.Left ? m_LeftHand : m_RightHand;
+            point = state.point;
+            return state.trackedSince >= 0f;
+        }
+
+        /// <summary>
         /// Gets the direction a pinching hand points: from its wrist to its pinch point.
         /// </summary>
         public bool TryGetPinchDirection(Handedness handedness, out Vector3 direction)

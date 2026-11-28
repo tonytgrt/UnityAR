@@ -17,6 +17,11 @@ namespace UnityAR
         /// A flat panel, which can show a picture or play a video.
         /// </summary>
         Rectangle,
+
+        /// <summary>
+        /// A flat round target, red and white rings.
+        /// </summary>
+        Target,
     }
 
     /// <summary>
@@ -46,10 +51,10 @@ namespace UnityAR
     /// room.
     /// </summary>
     /// <remarks>
-    /// <para>Pinching on or next to a shape picks it up, and pinching anywhere else places a new shape of the selected
-    /// type centered on the pinch and picks that up. A picked-up shape follows the pinch until the fingers open,
-    /// keeping its rotation. New cubes are aligned with the world axes, and new rectangles stand upright facing the
-    /// camera and show the selected media, if any.</para>
+    /// <para>Pinching a shape in the <see cref="ShapeArsenal"/> places a new shape of that type centered on the pinch
+    /// and picks it up, and pinching on or next to a placed shape picks it up. A picked-up shape follows the pinch
+    /// until the fingers open, keeping its rotation. New cubes are aligned with the world axes, and new rectangles and
+    /// targets stand upright facing the camera. New rectangles show the selected media, if any.</para>
     /// <para>Pinching a shape that the other hand is holding scales and turns it. While both hands hold it, its size
     /// follows the distance between the pinches, scaling around the point between them, and it turns with the line
     /// between the pinches. Tilting both hands together turns it around that line. When one hand lets go, the other
@@ -94,11 +99,18 @@ namespace UnityAR
         StatusToast m_Status;
 
         [SerializeField]
+        ShapeArsenal m_Arsenal;
+
+        [SerializeField]
         Material m_CubeMaterial;
 
         [SerializeField]
         [Tooltip("Material for rectangles. Should render both faces, so rectangles can be seen from behind.")]
         Material m_RectangleMaterial;
+
+        [SerializeField]
+        [Tooltip("Material for targets: the target picture, with the area outside the circle cut away.")]
+        Material m_TargetMaterial;
 
         [SerializeField]
         [Tooltip("Edge length of new cubes, in meters.")]
@@ -107,6 +119,10 @@ namespace UnityAR
         [SerializeField]
         [Tooltip("Width and height of new rectangles, in meters.")]
         Vector2 m_RectangleSize = new Vector2(0.32f, 0.18f);
+
+        [SerializeField]
+        [Tooltip("Diameter of new targets, in meters.")]
+        float m_TargetSize = 0.2f;
 
         [SerializeField]
         [Tooltip("How far outside a shape, in meters, a pinch can start and still pick it up.")]
@@ -130,23 +146,14 @@ namespace UnityAR
         public IReadOnlyList<PlacedShape> shapes => m_Shapes;
 
         /// <summary>
-        /// The type of shape a pinch in empty space places.
+        /// Whether a hand is holding a shape.
         /// </summary>
-        public ShapeType selectedType { get; private set; }
+        public bool isHolding => m_Grabs.Count > 0;
 
         /// <summary>
         /// The name of the media file new rectangles show, or null for none.
         /// </summary>
         public string selectedMedia { get; private set; }
-
-        /// <summary>
-        /// Switches the type of shape a pinch in empty space places.
-        /// </summary>
-        public void ToggleSelectedType()
-        {
-            selectedType = selectedType == ShapeType.Cube ? ShapeType.Rectangle : ShapeType.Cube;
-            m_Status.Show($"Pinching in empty space now places a {selectedType.ToString().ToLowerInvariant()}.");
-        }
 
         /// <summary>
         /// Switches the media new rectangles show to the next file in the media folder, or to none after the last.
@@ -258,15 +265,22 @@ namespace UnityAR
 
         void OnPinchStarted(Handedness hand, Vector3 point)
         {
-            var shape = FindShapeToGrab(point);
-            if (shape == null)
+            // A shape the other hand holds comes first, so pinching it with a second hand always starts scaling and
+            // turning it, even over the arsenal. Then the arsenal, so it can't be blocked by a shape left in front of
+            // it, then any other shape.
+            var shape = FindShapeToGrab(point, heldOnly: true);
+            if (shape == null && m_Arsenal.TryGetShapeAt(point, out var type))
             {
-                shape = PlaceNew(selectedType, point);
-                Debug.Log($"[ShapePlacer] Placed {shape.name} at {point:F3}");
-                m_Status.Show($"{shape.name} placed. Pinch a shape to move it, or with both hands to scale and turn it. Press Save to image to save the shapes with the room.");
+                shape = PlaceNew(type, point);
+                Debug.Log($"[ShapePlacer] {hand} hand took {shape.name} from the arsenal at {point:F3}");
+                m_Status.Show($"Drag the {type.ToString().ToLowerInvariant()} where you want it and let go. Pinch a shape to move it, or with both hands to scale and turn it.");
             }
             else
             {
+                if (shape == null)
+                    shape = FindShapeToGrab(point, heldOnly: false);
+                if (shape == null)
+                    return;
                 Debug.Log($"[ShapePlacer] {hand} hand picked up {shape.name}");
             }
 
@@ -315,16 +329,16 @@ namespace UnityAR
             Debug.Log($"[ShapePlacer] {hand} hand put down {grab.shape.name} at {grab.shape.position:F3}");
         }
 
-        // The shape closest to the point, if the point is inside it or within the grab margin of its surface. A shape
-        // held by the other hand counts too; pinching it with this hand scales it.
-        Transform FindShapeToGrab(Vector3 point)
+        // The shape closest to the point, if the point is inside it or within the grab margin of its surface. With
+        // heldOnly, only shapes the other hand is holding count.
+        Transform FindShapeToGrab(Vector3 point, bool heldOnly)
         {
             Transform closest = null;
             var closestDistance = m_GrabMargin;
             foreach (var placed in m_Shapes)
             {
                 var shape = placed.transform;
-                if (shape == null)
+                if (shape == null || (heldOnly && !IsHeld(shape)))
                     continue;
 
                 // Measured in the shape's own axes, against its mesh bounds: a box for a cube, a flat box for a
@@ -345,15 +359,46 @@ namespace UnityAR
             return closest;
         }
 
+        bool IsHeld(Transform shape)
+        {
+            foreach (var grab in m_Grabs.Values)
+            {
+                if (grab.shape == shape)
+                    return true;
+            }
+            return false;
+        }
+
         Transform PlaceNew(ShapeType type, Vector3 point)
         {
             if (type == ShapeType.Cube)
                 return Place(type, new Pose(point, Quaternion.identity), Vector3.one * m_CubeSize);
 
-            // A Unity quad's visible face points along its negative z axis, so pointing z away from the camera turns
-            // it to face the camera. The world up keeps it upright.
+            // Rectangles and targets are Unity quads, whose visible face points along their negative z axis, so
+            // pointing z away from the camera turns them to face it. The world up keeps them upright.
             var facing = Quaternion.LookRotation(point - m_XROrigin.Camera.transform.position, Vector3.up);
+            if (type == ShapeType.Target)
+                return Place(type, new Pose(point, facing), new Vector3(m_TargetSize, m_TargetSize, 1f));
             return Place(type, new Pose(point, facing), new Vector3(m_RectangleSize.x, m_RectangleSize.y, 1f), selectedMedia);
+        }
+
+        /// <summary>
+        /// Creates the object for a shape, with its mesh and material, without placing it.
+        /// </summary>
+        /// <remarks>
+        /// A cube is a Unity cube, and a rectangle or target is a Unity quad, one unit across.
+        /// </remarks>
+        public GameObject CreateShapeObject(ShapeType type)
+        {
+            var shape = GameObject.CreatePrimitive(type == ShapeType.Cube ? PrimitiveType.Cube : PrimitiveType.Quad);
+            Destroy(shape.GetComponent<Collider>());
+            shape.GetComponent<MeshRenderer>().sharedMaterial = type switch
+            {
+                ShapeType.Cube => m_CubeMaterial,
+                ShapeType.Rectangle => m_RectangleMaterial,
+                _ => m_TargetMaterial,
+            };
+            return shape;
         }
 
         /// <summary>
@@ -362,15 +407,13 @@ namespace UnityAR
         /// <param name="type">The kind of shape.</param>
         /// <param name="worldPose">The shape's center and rotation in world space.</param>
         /// <param name="scale">The shape's local scale: its edge lengths for a cube, its width and height for a
-        /// rectangle.</param>
+        /// rectangle or target.</param>
         /// <param name="media">For a rectangle, the name of a file in the media folder to show, or null.</param>
         /// <returns>The new shape.</returns>
         public Transform Place(ShapeType type, Pose worldPose, Vector3 scale, string media = null)
         {
-            var shape = GameObject.CreatePrimitive(type == ShapeType.Cube ? PrimitiveType.Cube : PrimitiveType.Quad);
+            var shape = CreateShapeObject(type);
             shape.name = $"{type} {m_Shapes.Count + 1}";
-            Destroy(shape.GetComponent<Collider>());
-            shape.GetComponent<MeshRenderer>().sharedMaterial = type == ShapeType.Cube ? m_CubeMaterial : m_RectangleMaterial;
 
             var shapeTransform = shape.transform;
             shapeTransform.SetParent(m_XROrigin.TrackablesParent, false);

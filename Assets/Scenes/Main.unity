@@ -701,6 +701,7 @@ GameObject:
   m_Component:
   - component: {fileID: 388382241}
   - component: {fileID: 388382240}
+  - component: {fileID: 388382242}
   m_Layer: 0
   m_Name: Shapes
   m_TagString: Untagged
@@ -723,10 +724,13 @@ MonoBehaviour:
   m_XROrigin: {fileID: 68358318}
   m_HandPinch: {fileID: 1875112788}
   m_Status: {fileID: 359046050}
+  m_Arsenal: {fileID: 388382242}
   m_CubeMaterial: {fileID: 2100000, guid: 974af85871aef4004941e5146ff75df5, type: 2}
   m_RectangleMaterial: {fileID: 2100000, guid: 2944801986888425294a4a7b97c6f4be, type: 2}
+  m_TargetMaterial: {fileID: 2100000, guid: 7883de6ef93ae4288866d3d9fd1ddf71, type: 2}
   m_CubeSize: 0.05
   m_RectangleSize: {x: 0.32, y: 0.18}
+  m_TargetSize: 0.2
   m_GrabMargin: 0.03
   m_MinSize: 0.01
   m_MaxSize: 3
@@ -745,6 +749,27 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &388382242
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 388382239}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71a7ce57d978948ecbcc94aeb0cee774, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::UnityAR.ShapeArsenal
+  m_XROrigin: {fileID: 68358318}
+  m_Shapes: {fileID: 388382240}
+  m_HandPinch: {fileID: 1875112788}
+  m_FrameMaterial: {fileID: 2100000, guid: 1fcd011b1fc7748baaec0fac1b3817b7, type: 2}
+  m_FrameColor: {r: 0.3, g: 0.85, b: 0.7, a: 1}
+  m_Distance: 0.45
+  m_Drop: 0.25
+  m_FollowAngle: 40
+  m_PickRadius: 0.055
 --- !u!1 &920319680
 GameObject:
   m_ObjectHideFlags: 0
