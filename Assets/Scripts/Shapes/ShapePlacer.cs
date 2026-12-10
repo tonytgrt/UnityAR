@@ -195,12 +195,14 @@ namespace UnityAR
         {
             m_HandPinch.pinchStarted += OnPinchStarted;
             m_HandPinch.pinchEnded += OnPinchEnded;
+            m_HandPinch.canPinchAt = CanPickUpAt;
         }
 
         void OnDisable()
         {
             m_HandPinch.pinchStarted -= OnPinchStarted;
             m_HandPinch.pinchEnded -= OnPinchEnded;
+            m_HandPinch.canPinchAt = null;
             m_Grabs.Clear();
             m_Hold = null;
         }
@@ -344,6 +346,13 @@ namespace UnityAR
             }
 
             Debug.Log($"[ShapePlacer] {hand} hand put down {grab.shape.name} at {grab.shape.position:F3}");
+        }
+
+        // Whether a pinch at the point would pick something up: a placed shape, including one the other hand holds,
+        // or a shape from the arsenal.
+        bool CanPickUpAt(Vector3 point)
+        {
+            return FindShapeToGrab(point, heldOnly: false) != null || m_Arsenal.TryGetShapeAt(point, out _);
         }
 
         // The shape closest to the point, if the point is inside it or within the grab margin of its surface. With

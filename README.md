@@ -132,7 +132,11 @@ Look around and the room mesh appears and grows.
 
 ### Placing, moving and scaling shapes
 
-Hold your hand in view of the glasses and touch your thumb and index fingertips together. A ring between them shows where the pinch is; it closes in as your fingers close and turns green when the pinch registers.
+Hold your hand in view of the glasses and touch your thumb and index fingertips together. A ring between them shows where the pinch is, and closes in as your fingers close. Its color shows what a pinch would do:
+
+- **Gray:** nothing; a pinch here picks nothing up.
+- **Yellow:** a pinch here picks something up: a placed shape (or within 3 cm of one), a shape in the arsenal, or the shape your other hand is holding, to scale it.
+- **Green:** pinching.
 
 The **arsenal** is a shelf about 45 cm in front of you and 25 cm below eye level, holding one of each shape with its name underneath. It moves with you, and turns to follow you only once you've turned more than 40 degrees away from it, so a glance to the side doesn't move it. It holds still while you're holding a shape.
 

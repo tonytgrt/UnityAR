@@ -11,8 +11,9 @@ namespace UnityAR
     /// </summary>
     /// <remarks>
     /// A pinch is the tips of the thumb and index finger coming together, and its point is halfway between them.
-    /// Each tracked hand shows a ring at that point, which closes in with the fingertips and turns green while
-    /// pinching, so the user can see where a pinch will land.
+    /// Each tracked hand shows a ring at that point, which closes in with the fingertips, so the user can see where a
+    /// pinch will land. The ring turns yellow when a pinch there would pick something up (see <see cref="canPinchAt"/>)
+    /// and green while pinching.
     /// </remarks>
     public class HandPinch : MonoBehaviour
     {
@@ -60,6 +61,10 @@ namespace UnityAR
         Color m_OpenColor = new Color(0.85f, 0.85f, 0.85f);
 
         [SerializeField]
+        [Tooltip("Color of the ring when a pinch there would pick something up.")]
+        Color m_ReadyColor = new Color(1f, 0.8f, 0.2f);
+
+        [SerializeField]
         Color m_PinchColor = new Color(0.35f, 1f, 0.35f);
 
         XRHandSubsystem m_Subsystem;
@@ -75,6 +80,12 @@ namespace UnityAR
         /// Raised when a pinch reported by <see cref="pinchStarted"/> ends, including when the hand stops being tracked.
         /// </summary>
         public event Action<Handedness> pinchEnded;
+
+        /// <summary>
+        /// Tells whether a pinch at a world-space point would pick something up, to color the ring. Null if nothing
+        /// can be picked up.
+        /// </summary>
+        public Func<Vector3, bool> canPinchAt { get; set; }
 
         /// <summary>
         /// Gets the current pinch point of a hand, if that hand is pinching.
@@ -248,7 +259,9 @@ namespace UnityAR
                 cursor.SetPosition(i, state.point + facing * new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f) * radius);
             }
 
-            var color = state.pinching ? m_PinchColor : m_OpenColor;
+            var color = state.pinching ? m_PinchColor
+                : canPinchAt != null && canPinchAt(state.point) ? m_ReadyColor
+                : m_OpenColor;
             cursor.startColor = color;
             cursor.endColor = color;
             cursor.enabled = true;
