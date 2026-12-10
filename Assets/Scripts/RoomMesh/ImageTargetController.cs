@@ -114,7 +114,7 @@ namespace UnityAR
 
         void Start()
         {
-            m_Status.Show("Drag a shape out of the arsenal below your view to place it. Pinch a shape to move it, or with both hands to scale and turn it. To save the room and shapes, press Save to image and look at Scan A. In a later session, press Load from image and look at it again.");
+            m_Status.Show("Drag a shape out of the arsenal below your view to place it. Pinch a shape to move and turn it, or with both hands to scale it too. To save the room and shapes, press Save to image and look at Scan A. In a later session, press Load from image and look at it again.");
         }
 
         void Update()

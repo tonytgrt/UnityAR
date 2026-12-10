@@ -6,7 +6,7 @@ What the app does:
 
 - **6DoF tracking** from the glasses' own cameras.
 - **Room meshing**: XREAL builds a mesh of the room as you look around, colored by surface type (floor, wall, table, and so on).
-- **Hand tracking**: drag shapes out of an arsenal shown in the glasses (a cube, a flat rectangle that can show a picture or play a video, and a round target), pinch a shape to move it, and pinch it with both hands to scale and turn it.
+- **Hand tracking**: drag shapes out of an arsenal shown in the glasses (a cube, a flat rectangle that can show a picture or play a video, and a round target), pinch a shape to move and turn it, and pinch it with both hands to scale and turn it.
 - **Scan images**: look at a pre-registered image (**Scan A**) to make it Unity's world origin `(0, 0, 0)` and save the room to it: the room mesh, the shapes and the origin. In a later session, look at the image again to get all of them back without rescanning.
 
 Buttons added to the phone's controller screen save and load the room.
@@ -140,7 +140,9 @@ The **arsenal** is a shelf about 45 cm in front of you and 25 cm below eye level
   - **Cube:** 5 cm, orange, lined up with the world axes.
   - **Rectangle:** a flat panel 32 cm wide, standing upright and facing you when it's taken, and visible from both sides. It shows the media chosen with the phone's **Media** button (see below); with no media it's a light blue 32 × 18 cm panel.
   - **Target:** a flat red and white bullseye, 20 cm across, standing upright and facing you when it's taken, and visible from both sides.
-- **Pinch on or next to a placed shape** (within 3 cm of its surface): picks the shape up. It follows your fingers until you open them.
+- **Pinch on or next to a placed shape** (within 3 cm of its surface): picks the shape up. Until you open your fingers it moves and turns with your hand, as if you were holding it rigidly: turn your wrist to turn it.
+  - **Rectangles and targets** are held as if by a stick along their normal, poking out of their face. When you pick one up, it turns so its face is square to that stick: the stick runs across your pinch, at right angles both to the line from your thumb to your index finger and to the direction your fingers point. Whichever way round is closer is used, so the most it turns is 90 degrees. To pick up a rectangle without it turning, pinch it as if holding a stick sticking straight out of its face.
+  - **Cubes** have no single face to line up, so they just turn with your hand from the angle they were picked up at.
 - A pinch anywhere else does nothing.
 - **Pinch a shape with both hands** (pinch it with one hand, then with the other while still holding it): scales and turns it, as if holding it by two corners.
   - **Scale:** move your hands apart to make it bigger and together to make it smaller. It keeps its proportions, and width and height stay between 1 cm and 3 m.
@@ -155,7 +157,7 @@ Pinches are detected from the distance between the thumb and index fingertips. X
 - Open palm facing up: hands were tracked poorly with the palm turned up, and an open hand is reported whenever a hand is relaxed.
 - Fist: reported, but it flickered between gestures every 0.1 to 0.3 seconds and was never held long enough to tell it apart from a hand closing into a pinch.
 
-After saving to Scan A, the world axes line up with the image, so new cubes do too. Shapes keep their rotation when moved with one hand, and stay fixed in the room when the world origin moves.
+After saving to Scan A, the world axes line up with the image, so new cubes do too. Shapes stay fixed in the room when the world origin moves.
 
 ### Pictures and video on rectangles
 
@@ -224,7 +226,7 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 | `Assets/Scripts/Interaction/` | `HandPinch` (pinches from XR Hands joint poses, and the pinch cursor), `HandJoints` (joint positions in world space) |
 | `Assets/Scripts/Shapes/MediaLibrary.cs`, `RectangleMedia.cs` | The media folder, and showing a picture or looping a video on a rectangle |
 | `Assets/Scripts/Shapes/ShapeArsenal.cs` | The arsenal: the shelf of shapes to drag new shapes from, and how it follows the user |
-| `Assets/Scripts/Shapes/ShapePlacer.cs` | Places shapes taken from the arsenal, moves shapes that are pinched, scales and turns shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces), targets `Assets/Materials/Target.mat` (unlit, both faces, cut out from `Target.png`) |
+| `Assets/Scripts/Shapes/ShapePlacer.cs` | Places shapes taken from the arsenal, moves and turns shapes pinched with one hand, scales and turns shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces), targets `Assets/Materials/Target.mat` (unlit, both faces, cut out from `Target.png`) |
 | `Assets/Scripts/App/AppRestart.cs`, `Assets/Plugins/Android/AppRestart.androidlib/` | **Clear everything**. XREAL can't reset tracking or clear its room mesh while running, so the app quits the way XREAL's home menu quits it, and `RestartActivity`, running in its own `:restart` process, opens it again once the old process has ended |
 | `Assets/Shaders/OverlayUnlit.shader` | Unlit, vertex-colored lines drawn on top of everything, used by `Assets/Materials/OverlayLine.mat` for the scan frame, image outlines and pinch ring. The status text uses TextMesh Pro's overlay shader through `Assets/Materials/StatusText Overlay.mat` |
 | `Assets/XREAL/XREALVirtualController Variant.prefab` | XREAL's phone controller with its UI camera set to **Target Eye: None**. The stock prefab sizes that camera to the glasses, so the controller is drawn shrunk and off-screen on the phone |
@@ -264,6 +266,6 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 - Verified on the S22 (2026-11-06): XREAL's gesture IDs match the NRSDK ones (open hand 0, grab 1, pinch 2, point 3, victory 4).
 - Verified on the S22: moving cubes by pinching (2026-11-06), placing cubes by pinching in empty space and scaling them with both hands (2026-11-15).
 - Verified on the S22 (2026-11-27): turning shapes with both hands.
-- Not yet verified on a device: the arsenal and targets, rectangles, the **Media** button, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
+- Not yet verified on a device: turning shapes with one hand, the arsenal and targets, rectangles, the **Media** button, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
 - Removed: tagging arbitrary items with persistent XREAL anchors. Scan A is now the only way to save and load. The anchor code is in the git history (`f4dcba5` and earlier) if it's needed again.
 - The package ID is still the Unity template's `com.unity.template.ar_mobile`. Changing it moves the app's data folder, so do it before saving rooms you want to keep.

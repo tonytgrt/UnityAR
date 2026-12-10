@@ -52,9 +52,13 @@ namespace UnityAR
     /// </summary>
     /// <remarks>
     /// <para>Pinching a shape in the <see cref="ShapeArsenal"/> places a new shape of that type centered on the pinch
-    /// and picks it up, and pinching on or next to a placed shape picks it up. A picked-up shape follows the pinch
-    /// until the fingers open, keeping its rotation. New cubes are aligned with the world axes, and new rectangles and
-    /// targets stand upright facing the camera. New rectangles show the selected media, if any.</para>
+    /// and picks it up, and pinching on or next to a placed shape picks it up. New cubes are aligned with the world
+    /// axes, and new rectangles and targets stand upright facing the camera. New rectangles show the selected media,
+    /// if any.</para>
+    /// <para>A picked-up shape moves and turns with the hand's grip (see <see cref="HandPinch.TryGetGripRotation"/>)
+    /// until the fingers open, as if held rigidly. A flat shape is held as if by a stick along its normal: when it is
+    /// picked up, it turns so its normal lines up with a stick held in the pinch, square to the line from the thumb to
+    /// the index finger.</para>
     /// <para>Pinching a shape that the other hand is holding scales and turns it. While both hands hold it, its size
     /// follows the distance between the pinches, scaling around the point between them, and it turns with the line
     /// between the pinches. Tilting both hands together turns it around that line. When one hand lets go, the other
@@ -67,6 +71,12 @@ namespace UnityAR
         class Grab
         {
             public Transform shape;
+
+            // While the hand's grip is known: the shape's rotation and offset from the pinch point, in the grip's
+            // space. Otherwise only the offset, in world space, and the shape keeps its rotation.
+            public bool followsGrip;
+            public Quaternion rotationInGrip;
+            public Vector3 offsetInGrip;
             public Vector3 offset;
         }
 
@@ -204,8 +214,13 @@ namespace UnityAR
                 var grab = pair.Value;
                 if (grab.shape == null || (m_Hold != null && grab.shape == m_Hold.shape))
                     continue;
-                if (m_HandPinch.TryGetPinchPoint(pair.Key, out var point))
+                if (!m_HandPinch.TryGetPinchPoint(pair.Key, out var point))
+                    continue;
+
+                if (!grab.followsGrip)
                     grab.shape.position = point + grab.offset;
+                else if (m_HandPinch.TryGetGripRotation(pair.Key, out var grip))
+                    grab.shape.SetPositionAndRotation(point + grip * grab.offsetInGrip, grip * grab.rotationInGrip);
             }
         }
 
@@ -273,7 +288,7 @@ namespace UnityAR
             {
                 shape = PlaceNew(type, point);
                 Debug.Log($"[ShapePlacer] {hand} hand took {shape.name} from the arsenal at {point:F3}");
-                m_Status.Show($"Drag the {type.ToString().ToLowerInvariant()} where you want it and let go. Pinch a shape to move it, or with both hands to scale and turn it.");
+                m_Status.Show($"Drag the {type.ToString().ToLowerInvariant()} where you want it and let go. Pinch a shape to move and turn it, or with both hands to scale it too.");
             }
             else
             {
@@ -284,11 +299,13 @@ namespace UnityAR
                 Debug.Log($"[ShapePlacer] {hand} hand picked up {shape.name}");
             }
 
-            m_Grabs[hand] = new Grab { shape = shape, offset = shape.position - point };
-
             var otherHand = hand == Handedness.Left ? Handedness.Right : Handedness.Left;
-            if (m_Grabs.TryGetValue(otherHand, out var otherGrab) && otherGrab.shape == shape &&
-                m_HandPinch.TryGetPinchPoint(otherHand, out var otherPoint))
+            var heldByOtherHand = m_Grabs.TryGetValue(otherHand, out var otherGrab) && otherGrab.shape == shape;
+            if (!heldByOtherHand && IsFlat(shape))
+                AlignToGrip(shape, hand);
+            AttachToHand(hand, shape, point);
+
+            if (heldByOtherHand && m_HandPinch.TryGetPinchPoint(otherHand, out var otherPoint))
             {
                 var left = hand == Handedness.Left ? point : otherPoint;
                 var right = hand == Handedness.Left ? otherPoint : point;
@@ -318,11 +335,11 @@ namespace UnityAR
                 m_Hold = null;
                 Debug.Log($"[ShapePlacer] Released {grab.shape.name} from both hands: {grab.shape.localScale.x:F3} x {grab.shape.localScale.y:F3} m, rotation {grab.shape.rotation.eulerAngles:F0}");
 
-                // The other hand keeps holding the shape; measure its offset again, since the shape has changed size
+                // The other hand keeps holding the shape; attach it to that hand again, since the shape has changed size
                 // and turned.
                 var otherHand = hand == Handedness.Left ? Handedness.Right : Handedness.Left;
                 if (m_Grabs.TryGetValue(otherHand, out var otherGrab) && m_HandPinch.TryGetPinchPoint(otherHand, out var otherPoint))
-                    otherGrab.offset = otherGrab.shape.position - otherPoint;
+                    AttachToHand(otherHand, otherGrab.shape, otherPoint);
                 return;
             }
 
@@ -357,6 +374,46 @@ namespace UnityAR
                 }
             }
             return closest;
+        }
+
+        // Holds the shape with the hand from now on, keeping where it is relative to the hand's pinch and grip.
+        void AttachToHand(Handedness hand, Transform shape, Vector3 point)
+        {
+            var grab = new Grab { shape = shape, offset = shape.position - point };
+            if (m_HandPinch.TryGetGripRotation(hand, out var grip))
+            {
+                var toGrip = Quaternion.Inverse(grip);
+                grab.followsGrip = true;
+                grab.rotationInGrip = toGrip * shape.rotation;
+                grab.offsetInGrip = toGrip * grab.offset;
+            }
+            m_Grabs[hand] = grab;
+        }
+
+        // Turns a flat shape, around its center, so its normal lines up with a stick held in the hand's pinch, using
+        // whichever way round is closer.
+        void AlignToGrip(Transform shape, Handedness hand)
+        {
+            if (!m_HandPinch.TryGetGripRotation(hand, out var grip))
+                return;
+
+            // Rectangles and targets face along their z axis.
+            var normal = shape.forward;
+            var stick = grip * Vector3.right;
+            if (Vector3.Dot(normal, stick) < 0f)
+                stick = -stick;
+            Debug.Log($"[ShapePlacer] Turning {shape.name} {Vector3.Angle(normal, stick):F0} degrees to line up with the {hand} hand's grip");
+            shape.rotation = Quaternion.FromToRotation(normal, stick) * shape.rotation;
+        }
+
+        bool IsFlat(Transform shape)
+        {
+            foreach (var placed in m_Shapes)
+            {
+                if (placed.transform == shape)
+                    return placed.type != ShapeType.Cube;
+            }
+            return false;
         }
 
         bool IsHeld(Transform shape)

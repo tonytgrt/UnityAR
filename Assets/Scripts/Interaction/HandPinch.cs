@@ -25,12 +25,17 @@ namespace UnityAR
             public bool reported;
             public Vector3 point;
             public Vector3 direction;
+            public Quaternion grip;
+            public bool hasGrip;
         }
 
         const int k_CursorPointCount = 24;
         const float k_CursorWidth = 0.002f;
         const float k_MinCursorRadius = 0.006f;
         const float k_MaxCursorRadius = 0.03f;
+
+        // Smoothing time for the grip orientation, in seconds. Enough to calm joint jitter without lagging visibly.
+        const float k_GripSmoothTime = 0.08f;
 
         [SerializeField]
         XROrigin m_XROrigin;
@@ -92,6 +97,21 @@ namespace UnityAR
         }
 
         /// <summary>
+        /// Gets the orientation of a pinching hand's grip.
+        /// </summary>
+        /// <remarks>
+        /// Its up axis is the pinch axis, from the thumb to the index finger, and its forward axis is the direction the
+        /// fingers point, square to the pinch axis. Its right axis is square to both: the direction of a stick held
+        /// between the thumb and index finger.
+        /// </remarks>
+        public bool TryGetGripRotation(Handedness handedness, out Quaternion rotation)
+        {
+            var state = handedness == Handedness.Left ? m_LeftHand : m_RightHand;
+            rotation = state.grip;
+            return state.reported && state.hasGrip;
+        }
+
+        /// <summary>
         /// Gets the direction a pinching hand points: from its wrist to its pinch point.
         /// </summary>
         public bool TryGetPinchDirection(Handedness handedness, out Vector3 direction)
@@ -140,6 +160,7 @@ namespace UnityAR
             state.direction = HandJoints.TryGetWorldPosition(m_XROrigin, hand, XRHandJointID.Wrist, out var wrist)
                 ? (state.point - wrist).normalized
                 : Vector3.zero;
+            UpdateGrip(state, hand);
             if (state.pinching)
             {
                 if (distance > m_ReleaseDistance)
@@ -160,6 +181,27 @@ namespace UnityAR
             UpdateCursor(state, distance);
         }
 
+        void UpdateGrip(HandState state, XRHand hand)
+        {
+            // The pinch axis comes from the thumb's and index finger's last knuckles rather than their tips: the tips
+            // nearly touch while pinching, so the direction between them is mostly tracking noise.
+            if (state.direction == Vector3.zero ||
+                !HandJoints.TryGetWorldPosition(m_XROrigin, hand, XRHandJointID.ThumbDistal, out var thumbKnuckle) ||
+                !HandJoints.TryGetWorldPosition(m_XROrigin, hand, XRHandJointID.IndexDistal, out var indexKnuckle))
+                return;
+
+            var pinchAxis = indexKnuckle - thumbKnuckle;
+            var fingers = Vector3.ProjectOnPlane(state.direction, pinchAxis);
+            if (pinchAxis.sqrMagnitude < 1e-6f || fingers.sqrMagnitude < 1e-6f)
+                return;
+
+            var grip = Quaternion.LookRotation(fingers, pinchAxis);
+            state.grip = state.hasGrip
+                ? Quaternion.Slerp(state.grip, grip, 1f - Mathf.Exp(-Time.deltaTime / k_GripSmoothTime))
+                : grip;
+            state.hasGrip = true;
+        }
+
         void EndPinch(HandState state)
         {
             var reported = state.reported;
@@ -172,6 +214,7 @@ namespace UnityAR
         void Untrack(HandState state)
         {
             state.trackedSince = -1f;
+            state.hasGrip = false;
             state.cursor.enabled = false;
             EndPinch(state);
         }
