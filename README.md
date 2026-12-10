@@ -135,10 +135,13 @@ Look around and the room mesh appears and grows.
 Hold your hand in view of the glasses and touch your thumb and index fingertips together. A ring between them shows where the pinch is, and closes in as your fingers close. Its color shows what a pinch would do:
 
 - **Gray:** nothing; a pinch here picks nothing up.
-- **Yellow:** a pinch here picks something up: a placed shape (or within 3 cm of one), a shape in the arsenal, or the shape your other hand is holding, to scale it.
+- **Yellow:** a pinch here does something: picks up a placed shape (or one within 3 cm), takes a shape from the arsenal, picks up the shape your other hand is holding (to scale it), or moves the arsenal.
 - **Green:** pinching.
 
 The **arsenal** is a shelf about 45 cm in front of you and 25 cm below eye level, holding one of each shape with its name underneath. It moves with you, and turns to follow you only once you've turned more than 40 degrees away from it, so a glance to the side doesn't move it. It holds still while you're holding a shape.
+
+- **Moving the arsenal:** pinch inside its frame, away from the shapes in it, and drag. It keeps facing you. When you let go, it keeps its new distance (20 cm to 1 m), height and angle to the side, and follows you from there.
+- **Deleting a shape:** drag it back into the arsenal's frame and let go. The frame turns red while letting go would delete it. Only a shape held with one hand is deleted, and a shape is never deleted because its hand stopped being tracked. A shape taken from the arsenal and let go before leaving the frame is deleted straight away, which is a way to change your mind.
 
 - **Pinch a shape in the arsenal** (a slot grows slightly when your hand is close enough): takes a new shape of that type, already picked up. Drag it where you want it and let go. The arsenal keeps its shapes, so you can take as many as you like:
   - **Cube:** 5 cm, orange, lined up with the world axes.
@@ -147,7 +150,7 @@ The **arsenal** is a shelf about 45 cm in front of you and 25 cm below eye level
 - **Pinch on or next to a placed shape** (within 3 cm of its surface): picks the shape up. Until you open your fingers it moves and turns with your hand, as if you were holding it rigidly: turn your wrist to turn it.
   - **Rectangles and targets** are held as if by a stick along their normal, poking out of their face. When you pick one up, it turns so its face is square to that stick: the stick runs across your pinch, at right angles both to the line from your thumb to your index finger and to the direction your fingers point. Whichever way round is closer is used, so the most it turns is 90 degrees. To pick up a rectangle without it turning, pinch it as if holding a stick sticking straight out of its face.
   - **Cubes** have no single face to line up, so they just turn with your hand from the angle they were picked up at.
-- A pinch anywhere else does nothing.
+- A pinch anywhere else, outside the arsenal, does nothing.
 - **Pinch a shape with both hands** (pinch it with one hand, then with the other while still holding it): scales and turns it, as if holding it by two corners.
   - **Scale:** move your hands apart to make it bigger and together to make it smaller. It keeps its proportions, and width and height stay between 1 cm and 3 m.
   - **Turn:** the shape turns with the line between your hands. Raise one hand to tilt it sideways, or move one hand forward to turn it left or right.
@@ -229,7 +232,7 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 | `Assets/ScanTargets/` | The scan image `ScanA.jpg` and its reference image library, `ScanTargets.asset` (Scan A, 0.20 × 0.15 m) |
 | `Assets/Scripts/Interaction/` | `HandPinch` (pinches from XR Hands joint poses, and the pinch cursor), `HandJoints` (joint positions in world space) |
 | `Assets/Scripts/Shapes/MediaLibrary.cs`, `RectangleMedia.cs` | The media folder, and showing a picture or looping a video on a rectangle |
-| `Assets/Scripts/Shapes/ShapeArsenal.cs` | The arsenal: the shelf of shapes to drag new shapes from, and how it follows the user |
+| `Assets/Scripts/Shapes/ShapeArsenal.cs` | The arsenal: the shelf of shapes to drag new shapes from and drop shapes into to delete them, moving it, and how it follows the user |
 | `Assets/Scripts/Shapes/ShapePlacer.cs` | Places shapes taken from the arsenal, moves and turns shapes pinched with one hand, scales and turns shapes pinched with both hands, and keeps track of the shapes. Cubes use `Assets/Materials/Cube.mat`, rectangles `Assets/Materials/Rectangle.mat` (unlit, both faces), targets `Assets/Materials/Target.mat` (unlit, both faces, cut out from `Target.png`) |
 | `Assets/Scripts/App/AppRestart.cs`, `Assets/Plugins/Android/AppRestart.androidlib/` | **Clear everything**. XREAL can't reset tracking or clear its room mesh while running, so the app quits the way XREAL's home menu quits it, and `RestartActivity`, running in its own `:restart` process, opens it again once the old process has ended |
 | `Assets/Shaders/OverlayUnlit.shader` | Unlit, vertex-colored lines drawn on top of everything, used by `Assets/Materials/OverlayLine.mat` for the scan frame, image outlines and pinch ring. The status text uses TextMesh Pro's overlay shader through `Assets/Materials/StatusText Overlay.mat` |
@@ -270,6 +273,6 @@ Rooms saved before shapes existed still load, with no shapes, and rooms saved wh
 - Verified on the S22 (2026-11-06): XREAL's gesture IDs match the NRSDK ones (open hand 0, grab 1, pinch 2, point 3, victory 4).
 - Verified on the S22: moving cubes by pinching (2026-11-06), placing cubes by pinching in empty space and scaling them with both hands (2026-11-15).
 - Verified on the S22 (2026-11-27): turning shapes with both hands.
-- Not yet verified on a device: turning shapes with one hand, the arsenal and targets, rectangles, the **Media** button, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
+- Not yet verified on a device: turning shapes with one hand, deleting shapes in the arsenal and moving it, the arsenal and targets, rectangles, the **Media** button, and video playback (the app does find `typhoon.mov` in the media folder), the scan frame, drawing on top of everything, and **Clear everything**. The restart activity is confirmed to be in the APK.
 - Removed: tagging arbitrary items with persistent XREAL anchors. Scan A is now the only way to save and load. The anchor code is in the git history (`f4dcba5` and earlier) if it's needed again.
 - The package ID is still the Unity template's `com.unity.template.ar_mobile`. Changing it moves the app's data folder, so do it before saving rooms you want to keep.

@@ -55,6 +55,8 @@ namespace UnityAR
     /// and picks it up, and pinching on or next to a placed shape picks it up. New cubes are aligned with the world
     /// axes, and new rectangles and targets stand upright facing the camera. New rectangles show the selected media,
     /// if any.</para>
+    /// <para>Letting go of a shape held by one hand, with the hand inside the arsenal's frame, deletes it. Pinching the
+    /// arsenal outside its slots, where there's no shape to pick up, moves the arsenal.</para>
     /// <para>A picked-up shape moves and turns with the hand's grip (see <see cref="HandPinch.TryGetGripRotation"/>)
     /// until the fingers open, as if held rigidly. A flat shape is held as if by a stick along its normal: when it is
     /// picked up, it turns so its normal lines up with a stick held in the pinch, square to the line from the thumb to
@@ -149,6 +151,7 @@ namespace UnityAR
         readonly List<PlacedShape> m_Shapes = new List<PlacedShape>();
         readonly Dictionary<Handedness, Grab> m_Grabs = new Dictionary<Handedness, Grab>();
         TwoHandHold m_Hold;
+        int m_ShapesCreated;
 
         /// <summary>
         /// The placed shapes, oldest first.
@@ -211,6 +214,7 @@ namespace UnityAR
         {
             UpdateTwoHandHold();
 
+            var deleteWarning = false;
             foreach (var pair in m_Grabs)
             {
                 var grab = pair.Value;
@@ -219,11 +223,15 @@ namespace UnityAR
                 if (!m_HandPinch.TryGetPinchPoint(pair.Key, out var point))
                     continue;
 
+                if (m_Arsenal.Contains(point))
+                    deleteWarning = true;
+
                 if (!grab.followsGrip)
                     grab.shape.position = point + grab.offset;
                 else if (m_HandPinch.TryGetGripRotation(pair.Key, out var grip))
                     grab.shape.SetPositionAndRotation(point + grip * grab.offsetInGrip, grip * grab.rotationInGrip);
             }
+            m_Arsenal.deleteWarning = deleteWarning;
         }
 
         void UpdateTwoHandHold()
@@ -290,14 +298,19 @@ namespace UnityAR
             {
                 shape = PlaceNew(type, point);
                 Debug.Log($"[ShapePlacer] {hand} hand took {shape.name} from the arsenal at {point:F3}");
-                m_Status.Show($"Drag the {type.ToString().ToLowerInvariant()} where you want it and let go. Pinch a shape to move and turn it, or with both hands to scale it too.");
+                m_Status.Show($"Drag the {type.ToString().ToLowerInvariant()} where you want it and let go, or let go over the arsenal to delete it. Pinch a shape to move and turn it, or with both hands to scale it too.");
             }
             else
             {
                 if (shape == null)
                     shape = FindShapeToGrab(point, heldOnly: false);
                 if (shape == null)
+                {
+                    // Nothing to pick up: a pinch on the arsenal outside its slots moves it.
+                    if (m_Arsenal.TryStartMove(hand, point))
+                        Debug.Log($"[ShapePlacer] {hand} hand is moving the arsenal");
                     return;
+                }
                 Debug.Log($"[ShapePlacer] {hand} hand picked up {shape.name}");
             }
 
@@ -329,6 +342,7 @@ namespace UnityAR
 
         void OnPinchEnded(Handedness hand)
         {
+            m_Arsenal.EndMove(hand);
             if (!m_Grabs.Remove(hand, out var grab) || grab.shape == null)
                 return;
 
@@ -345,14 +359,30 @@ namespace UnityAR
                 return;
             }
 
+            // Let go inside the arsenal, unless the other hand still holds it. A hand that stopped being tracked has
+            // no point, so losing track of a hand never deletes a shape.
+            if (!IsHeld(grab.shape) && m_HandPinch.TryGetHandPoint(hand, out var point) && m_Arsenal.Contains(point))
+            {
+                Delete(grab.shape);
+                return;
+            }
+
             Debug.Log($"[ShapePlacer] {hand} hand put down {grab.shape.name} at {grab.shape.position:F3}");
         }
 
-        // Whether a pinch at the point would pick something up: a placed shape, including one the other hand holds,
-        // or a shape from the arsenal.
+        void Delete(Transform shape)
+        {
+            m_Shapes.RemoveAll(placed => placed.transform == shape);
+            Debug.Log($"[ShapePlacer] Deleted {shape.name}");
+            m_Status.Show($"{shape.name} deleted.");
+            Destroy(shape.gameObject);
+        }
+
+        // Whether a pinch at the point would do something: pick up a placed shape, including one the other hand holds,
+        // take a shape from the arsenal, or move the arsenal.
         bool CanPickUpAt(Vector3 point)
         {
-            return FindShapeToGrab(point, heldOnly: false) != null || m_Arsenal.TryGetShapeAt(point, out _);
+            return FindShapeToGrab(point, heldOnly: false) != null || m_Arsenal.Contains(point);
         }
 
         // The shape closest to the point, if the point is inside it or within the grab margin of its surface. With
@@ -479,7 +509,7 @@ namespace UnityAR
         public Transform Place(ShapeType type, Pose worldPose, Vector3 scale, string media = null)
         {
             var shape = CreateShapeObject(type);
-            shape.name = $"{type} {m_Shapes.Count + 1}";
+            shape.name = $"{type} {++m_ShapesCreated}";
 
             var shapeTransform = shape.transform;
             shapeTransform.SetParent(m_XROrigin.TrackablesParent, false);

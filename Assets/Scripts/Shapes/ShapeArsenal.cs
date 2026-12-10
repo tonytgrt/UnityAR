@@ -17,6 +17,10 @@ namespace UnityAR
     /// <para>The shelf stays the same distance in front of the user as they move, and turns to follow them only once
     /// they have turned well away from it, so it doesn't swing around with every glance. It holds still while a shape
     /// is being held, so it doesn't move under a shape being placed.</para>
+    /// <para>Pinching the shelf outside its slots drags it. When it is let go, it keeps its new distance, height and
+    /// angle from the user, and follows them from there.</para>
+    /// <para>A shape let go inside the shelf's frame is deleted (see <see cref="ShapePlacer"/>). The frame turns red while
+    /// <see cref="deleteWarning"/> is set, to warn of it.</para>
     /// </remarks>
     public class ShapeArsenal : MonoBehaviour
     {
@@ -42,6 +46,16 @@ namespace UnityAR
         const float k_FollowSmoothTime = 0.25f;
         const float k_FollowDoneAngle = 2f;
 
+        // How far in front of and behind the shelf, and how far outside its frame, a point still counts as inside it.
+        const float k_FrameDepth = 0.05f;
+        const float k_FrameMargin = 0.01f;
+
+        // Limits on where the shelf can be moved to, relative to the user's head, in meters.
+        const float k_MinDistance = 0.2f;
+        const float k_MaxDistance = 1f;
+        const float k_MinDrop = -0.3f;
+        const float k_MaxDrop = 0.7f;
+
         [SerializeField]
         XROrigin m_XROrigin;
 
@@ -57,6 +71,10 @@ namespace UnityAR
 
         [SerializeField]
         Color m_FrameColor = new Color(0.3f, 0.85f, 0.7f);
+
+        [SerializeField]
+        [Tooltip("Color of the frame while letting go of a shape would delete it.")]
+        Color m_DeleteColor = new Color(1f, 0.3f, 0.25f);
 
         [SerializeField]
         [Tooltip("Distance of the shelf in front of the user's head, in meters.")]
@@ -76,9 +94,63 @@ namespace UnityAR
 
         readonly List<Slot> m_Slots = new List<Slot>();
         Transform m_Root;
+        LineRenderer m_Frame;
+        Vector2 m_FrameSize;
+        float m_YawOffset;
+        Handedness? m_MovingHand;
+        Vector3 m_MoveOffset;
         float m_Yaw;
         bool m_Placed;
         bool m_Following;
+
+        /// <summary>
+        /// Whether to warn, by turning the frame red, that letting go of a shape now would delete it.
+        /// </summary>
+        public bool deleteWarning { get; set; }
+
+        /// <summary>
+        /// Whether a point is inside the shelf's frame.
+        /// </summary>
+        public bool Contains(Vector3 point)
+        {
+            if (m_Root == null)
+                return false;
+            var local = m_Root.InverseTransformPoint(point);
+            return Mathf.Abs(local.x) <= m_FrameSize.x * 0.5f + k_FrameMargin &&
+                Mathf.Abs(local.y) <= m_FrameSize.y * 0.5f + k_FrameMargin &&
+                Mathf.Abs(local.z) <= k_FrameDepth;
+        }
+
+        /// <summary>
+        /// Starts dragging the shelf with a pinch, if the pinch is inside its frame.
+        /// </summary>
+        public bool TryStartMove(Handedness hand, Vector3 point)
+        {
+            if (m_MovingHand.HasValue || !Contains(point))
+                return false;
+            m_MovingHand = hand;
+            m_MoveOffset = m_Root.position - point;
+            return true;
+        }
+
+        /// <summary>
+        /// Stops dragging the shelf, if this hand was dragging it, and keeps its new place relative to the user.
+        /// </summary>
+        public void EndMove(Handedness hand)
+        {
+            if (m_MovingHand != hand)
+                return;
+            m_MovingHand = null;
+
+            var head = m_XROrigin.Camera.transform;
+            var toShelf = m_Root.position - head.position;
+            var across = Vector3.ProjectOnPlane(toShelf, Vector3.up);
+            m_Distance = Mathf.Clamp(across.magnitude, k_MinDistance, k_MaxDistance);
+            m_Drop = Mathf.Clamp(-toShelf.y, k_MinDrop, k_MaxDrop);
+            if (across.sqrMagnitude > 1e-4f)
+                m_YawOffset = Mathf.DeltaAngle(m_Yaw, Mathf.Atan2(across.x, across.z) * Mathf.Rad2Deg);
+            Debug.Log($"[ShapeArsenal] Moved to {m_Distance:F2} m away, {m_Drop:F2} m below eye level, {m_YawOffset:F0} degrees to the side");
+        }
 
         /// <summary>
         /// Gets the type of shape whose slot a point is in, if any.
@@ -120,7 +192,8 @@ namespace UnityAR
                 CreateLabel(type.ToString(), new Vector3(x, k_LabelHeight, 0f));
             }
 
-            CreateFrame(k_Types.Length * k_SlotSpacing, k_FrameHeight);
+            m_FrameSize = new Vector2(k_Types.Length * k_SlotSpacing, k_FrameHeight);
+            CreateFrame(m_FrameSize.x, m_FrameSize.y);
         }
 
         static Vector3 GetPreviewScale(ShapeType type)
@@ -139,9 +212,24 @@ namespace UnityAR
                 return;
 
             // Hold still while a shape is held, so a shape taken from the shelf doesn't have it move underneath.
-            if (!m_Shapes.isHolding)
+            if (m_MovingHand.HasValue)
+                FollowPinch(m_MovingHand.Value);
+            else if (!m_Shapes.isHolding)
                 FollowUser();
             UpdateSlots();
+
+            var frameColor = deleteWarning ? m_DeleteColor : m_FrameColor;
+            m_Frame.startColor = frameColor;
+            m_Frame.endColor = frameColor;
+        }
+
+        void FollowPinch(Handedness hand)
+        {
+            if (!m_HandPinch.TryGetPinchPoint(hand, out var point))
+                return;
+            var center = point + m_MoveOffset;
+            var head = m_XROrigin.Camera.transform;
+            m_Root.SetPositionAndRotation(center, Quaternion.LookRotation(center - head.position, Vector3.up));
         }
 
         void FollowUser()
@@ -164,8 +252,9 @@ namespace UnityAR
                 }
             }
 
-            // In front of the user and below their eyes, turned to face their eyes.
-            var direction = Quaternion.Euler(0f, m_Yaw, 0f) * Vector3.forward;
+            // In front of the user, or as far to the side as it was moved, and below their eyes, turned to face their
+            // eyes.
+            var direction = Quaternion.Euler(0f, m_Yaw + m_YawOffset, 0f) * Vector3.forward;
             var center = head.position + direction * m_Distance + Vector3.down * m_Drop;
             m_Root.SetPositionAndRotation(center, Quaternion.LookRotation(center - head.position, Vector3.up));
         }
@@ -208,6 +297,7 @@ namespace UnityAR
             frameObject.transform.SetParent(m_Root, false);
 
             var frame = frameObject.AddComponent<LineRenderer>();
+            m_Frame = frame;
             frame.useWorldSpace = false;
             frame.loop = true;
             frame.positionCount = 4;
